@@ -106,6 +106,20 @@ Estas escolhas podem ser revisadas conforme o negócio evoluir:
 - Logs padrão do Spring Boot; requisitos de volume, SLO, métricas e rastreamento
   distribuído ainda não foram definidos.
 
+## Comandos Make
+
+Execute na raiz do projeto com GNU Make instalado.
+
+| Comando | O que faz |
+| --- | --- |
+| `make build` | Compila, roda os testes padrão e gera o JAR em `target/`. |
+| `make run` | Sobe a API localmente com Maven. Requer um PostgreSQL já em execução. |
+| `make up` | Constrói a imagem da API e sobe a API e o PostgreSQL em segundo plano com Docker Compose. |
+
+`make build` e `make run` usam Maven e JDK 21. Para conectar `make run` a um
+banco com configuração diferente da padrão, exporte `DB_URL`, `DB_USERNAME`
+e `DB_PASSWORD` no terminal antes de executar o comando.
+
 ## Compilar e testar sem Docker
 
 Convenção para testes novos e existentes: separar os métodos em `//arrange`
@@ -136,12 +150,30 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 java -version
 ```
 
-## Executar a aplicação — segunda etapa
+## Executar com Docker Compose
 
-É necessário um PostgreSQL acessível. O Compose é opcional e cria somente o banco:
+Na raiz do projeto, suba a API e o PostgreSQL 17 Alpine:
 
 ```powershell
-docker compose up -d --wait
+docker compose up --build -d
+docker compose logs -f app
+```
+
+A API fica em `http://localhost:8080` após o Spring Boot concluir a inicialização.
+O Compose aguarda o PostgreSQL aceitar conexões antes de iniciar a API.
+O volume `vehicle_inventory_data` persiste os dados ao executar `docker compose down`.
+
+Se já houver dados em um volume criado com a imagem anterior (`postgres:17`),
+defina `POSTGRES_IMAGE=postgres:17` no `.env` antes de reutilizar esse volume.
+Para migrar esses dados para Alpine, exporte com `pg_dump` na imagem anterior
+e restaure em um volume inicializado pela imagem Alpine.
+
+## Executar a aplicação com Maven
+
+É necessário um PostgreSQL acessível. Para subir somente o banco pelo Compose:
+
+```powershell
+docker compose up -d --wait postgres
 mvn spring-boot:run
 ```
 
@@ -155,7 +187,8 @@ $env:DB_PASSWORD = "local_inventory_password"
 mvn spring-boot:run
 ```
 
-`SERVER_PORT` permite mudar a porta 8080.
+`SERVER_PORT` permite mudar a porta publicada da API pelo Compose ou a porta
+da aplicação quando executada diretamente com Maven.
 `.env.example` documenta variáveis do Compose; copiar para `.env` é opcional.
 Spring Boot não carrega `.env` automaticamente: exporte as variáveis no terminal.
 `DB_PORT` altera a porta publicada pelo Compose; ajuste `DB_URL` de acordo.
