@@ -16,7 +16,7 @@ class PriceTest {
         //act
         var error = catchThrowable(() -> new Price(amount));
 
-        // assert
+        //assert
         assertThat(error).isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -30,7 +30,7 @@ class PriceTest {
         var price = new Price(amount);
         var minimumPrice = new Price(minimumAmount);
 
-        // assert
+        //assert
         assertThat(price.value()).isEqualTo(new BigDecimal("123.45"));
         assertThat(minimumPrice.value()).isEqualTo(new BigDecimal("0.01"));
     }

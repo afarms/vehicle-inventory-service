@@ -18,7 +18,7 @@ class LicensePlateTest {
         //act
         var plate = new LicensePlate(input);
 
-        // assert
+        //assert
         assertThat(plate.value()).isEqualTo(stored);
         assertThat(plate.getFormatted()).isEqualTo(formatted);
     }
@@ -33,7 +33,7 @@ class LicensePlateTest {
         //act
         var error = catchThrowable(() -> new LicensePlate(input));
 
-        // assert
+        //assert
         assertThat(error).isInstanceOfAny(IllegalArgumentException.class, NullPointerException.class);
     }
 
@@ -47,7 +47,7 @@ class LicensePlateTest {
             //act
             var plate = new LicensePlate("abi1234");
 
-            // assert
+            //assert
             assertThat(plate.value()).isEqualTo("ABI1234");
         } finally {
             Locale.setDefault(previous);
@@ -62,7 +62,7 @@ class LicensePlateTest {
         //act
         var actual = new LicensePlate("abc-1234");
 
-        // assert
+        //assert
         assertThat(actual).isEqualTo(expected);
     }
 }

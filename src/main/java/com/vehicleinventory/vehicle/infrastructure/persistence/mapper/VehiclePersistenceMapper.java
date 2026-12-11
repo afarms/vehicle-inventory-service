@@ -19,8 +19,10 @@ public final class VehiclePersistenceMapper {
     }
 
     public static VehicleUnit toDomain(VehicleUnitJpaEntity unit) {
+        var reservation = unit.getReservationSagaId() == null ? null
+                : new VehicleUnit.Reservation(unit.getReservationSagaId(), unit.getReservationOrderId());
         return new VehicleUnit(unit.getId(), unit.getModelId(), new LicensePlate(unit.getLicensePlate()),
-                unit.getColor(), new Price(unit.getPrice()), unit.getStatus(), unit.getVersion());
+                unit.getColor(), new Price(unit.getPrice()), unit.getStatus(), unit.getVersion(), reservation);
     }
 
     public static VehicleUnitJpaEntity toNewEntity(VehicleUnit unit) {

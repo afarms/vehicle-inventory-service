@@ -31,7 +31,7 @@ class VehicleUseCasesTest {
         //act
         var result = useCase.execute(command);
 
-        // assert
+        //assert
         assertThat(result.id()).isNotNull();
         assertThat(result.modelId()).isEqualTo(model.id());
         assertThat(result.licensePlate().value()).isEqualTo("ABC1234");
@@ -54,7 +54,7 @@ class VehicleUseCasesTest {
         //act
         var error = catchThrowable(() -> useCase.execute(command));
 
-        // assert
+        //assert
         assertThat(error).isInstanceOf(ResourceNotFoundException.class);
 
         //verify
@@ -70,7 +70,7 @@ class VehicleUseCasesTest {
         //act
         var error = catchThrowable(() -> useCase.execute(command));
 
-        // assert
+        //assert
         assertThat(error).isInstanceOf(IllegalArgumentException.class);
 
         //verify
@@ -87,7 +87,7 @@ class VehicleUseCasesTest {
         //act
         var model = useCase.execute(command);
 
-        // assert
+        //assert
         assertThat(model.id()).isNotNull();
         assertThat(model.brand()).isEqualTo("Toyota");
         assertThat(model.model()).isEqualTo("Corolla");
@@ -104,7 +104,7 @@ class VehicleUseCasesTest {
         var zeroYear = catchThrowable(() -> VehicleModel.register(brand, model, 0));
         var excessiveYear = catchThrowable(() -> VehicleModel.register(brand, model, 10000));
 
-        // assert
+        //assert
         assertThat(blankBrand).isInstanceOf(IllegalArgumentException.class);
         assertThat(zeroYear).isInstanceOf(IllegalArgumentException.class);
         assertThat(excessiveYear).isInstanceOf(IllegalArgumentException.class);
@@ -113,20 +113,20 @@ class VehicleUseCasesTest {
     @Test
     void normalizesSearchPlateBeforeCallingGateway() {
         //arrange
-        var expected = new PageResult<com.vehicleinventory.vehicle.core.entity.VehicleUnit>(
+        var expected = new PageResult<CatalogUnit>(
                 java.util.List.of(), 0, 20, 0);
-        when(units.findAll(any(), any(), any())).thenReturn(expected);
+        when(units.findAll(any(), any(), any(), any())).thenReturn(expected);
         var useCase = new ConsultVehicleUnits(units);
 
         //act
-        var result = useCase.list(0, 20, null, "abc-1234");
+        var result = useCase.list(0, 20, null, "abc-1234", VehicleStatus.AVAILABLE);
 
-        // assert
+        //assert
         assertThat(result).isEqualTo(expected);
 
         //verify
         verify(units).findAll(new PageQuery(0, 20), null,
-                new com.vehicleinventory.vehicle.core.valueobject.LicensePlate("ABC1234"));
+                new com.vehicleinventory.vehicle.core.valueobject.LicensePlate("ABC1234"), VehicleStatus.AVAILABLE);
     }
 
     @Test
@@ -141,7 +141,7 @@ class VehicleUseCasesTest {
         var excessiveSizeError = catchThrowable(() -> new PageQuery(0, excessiveSize));
         var offsetOverflowError = catchThrowable(() -> new PageQuery(overflowingPage, 100));
 
-        // assert
+        //assert
         assertThat(negativePageError).isInstanceOf(IllegalArgumentException.class);
         assertThat(excessiveSizeError).isInstanceOf(IllegalArgumentException.class);
         assertThat(offsetOverflowError).isInstanceOf(IllegalArgumentException.class);
@@ -157,7 +157,7 @@ class VehicleUseCasesTest {
         //act
         var error = catchThrowable(() -> useCase.findById(id));
 
-        // assert
+        //assert
         assertThat(error).isInstanceOf(ResourceNotFoundException.class);
     }
 }

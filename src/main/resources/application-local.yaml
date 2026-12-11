@@ -1,0 +1,8 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/vehicle_inventory}
+    username: ${DB_USERNAME:vehicle_inventory}
+    password: ${DB_PASSWORD:local_inventory_password}
+inventory:
+  local:
+    jwt-secret: ${INVENTORY_LOCAL_JWT_SECRET:}

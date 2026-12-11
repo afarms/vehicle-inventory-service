@@ -6,6 +6,7 @@ import java.util.UUID;
 
 public interface VehicleModelGateway {
     VehicleModel create(VehicleModel model);
+    VehicleModel findOrCreate(VehicleModel model);
     Optional<VehicleModel> findById(UUID id);
     PageResult<VehicleModel> findAll(PageQuery query);
 }

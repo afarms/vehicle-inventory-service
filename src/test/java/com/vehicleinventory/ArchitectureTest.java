@@ -19,7 +19,7 @@ class ArchitectureTest {
         //act
         var result = rule.evaluate(classes);
 
-        // assert
+        //assert
         assertThat(result.hasViolation()).as("%s", result.getFailureReport()).isFalse();
     }
 
@@ -32,7 +32,7 @@ class ArchitectureTest {
         //act
         var result = rule.evaluate(classes);
 
-        // assert
+        //assert
         assertThat(result.hasViolation()).as("%s", result.getFailureReport()).isFalse();
     }
 
@@ -47,7 +47,7 @@ class ArchitectureTest {
         //act
         var result = rule.evaluate(classes);
 
-        // assert
+        //assert
         assertThat(result.hasViolation()).as("%s", result.getFailureReport()).isFalse();
     }
 }
