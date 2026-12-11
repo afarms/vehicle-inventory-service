@@ -1,7 +1,6 @@
 # vehicle-inventory-service
 
-Serviço de cadastro e consulta de modelos e unidades de veículos, em Java 21.
-Reserva e disponibilidade serão evoluções futuras. Vendas pertencem a outro serviço.
+Serviço de catálogo e estoque de veículos em Java 21. Gerencia cadastro, edição, disponibilidade, reserva, confirmação de venda e liberação.
 
 ## Stack e dependências
 
@@ -9,6 +8,8 @@ Reserva e disponibilidade serão evoluções futuras. Vendas pertencem a outro s
 | --- | --- |
 | Spring Boot 3.5.16 / starter-web | API REST e servidor HTTP |
 | starter-validation | Validação dos contratos HTTP |
+| starter-oauth2-resource-server | Validação de JWT e autorização por grupo |
+| AWS SDK v2 SQS e STS | Consumo e publicação no SQS usando credenciais da role IRSA |
 | starter-data-jpa | Repositórios, Hibernate, transações e optimistic locking |
 | PostgreSQL JDBC | Conexão com PostgreSQL |
 | Liquibase | Versionamento do schema por migrations SQL |
@@ -30,9 +31,9 @@ src/main/java/com/vehicleinventory/
       entity/          # Modelos imutáveis com invariantes e fábricas de cadastro
       valueobject/     # LicensePlate e Price
       enums/           # VehicleStatus
-      exception/       # Registro não encontrado
+      exception/       # Recurso ausente e conflito de estado
       gateway/         # Contratos de persistência e paginação sem Spring
-      usecase/         # Implementações de cadastro e consulta
+      usecase/         # Operações de catálogo e estoque
         inputport/     # Interfaces dos casos de uso e seus contratos de entrada
     interfaceadapter/
       controller/      # Controller Java puro; recebe entradas internas
@@ -41,6 +42,7 @@ src/main/java/com/vehicleinventory/
     infrastructure/
       configuration/   # Composição dos beans e configuração OpenAPI
       web/             # Rotas, contratos HTTP e tratamento de erros
+      messaging/       # Envelopes v1, consumidor SQS e publicador da outbox
       persistence/
         adapter/       # Implementações dos gateways
         entity/        # Entidades JPA separadas do domínio
@@ -51,10 +53,11 @@ src/main/resources/db/changelog/
   sql/
     000001_create_vehicle_model.sql
     000002_create_vehicle_unit.sql
+    000003_vehicle_reservations.sql
+    000004_inventory_saga_messages.sql
 ```
 
 O pacote `enums` substitui `enum`, pois `enum` é palavra reservada do Java.
-Não há `core/domain`, `common`, eventos, consumidores ou abstração transacional sem uso.
 Domínio, casos de uso, presenter e adaptadores internos não dependem de frameworks.
 O `VehicleController` depende apenas das interfaces em `core.usecase.inputport`.
 Os `Command` de cadastro pertencem a essas interfaces. As implementações ficam
@@ -78,33 +81,11 @@ internos e a camada web produz respostas HTTP próprias.
 - `Price` usa `BigDecimal`, exige valor maior que zero e representação exata
   em `NUMERIC(19,2)`, sem arredondar valores silenciosamente.
 - Status, UUID e versão são definidos pelo serviço, não são campos dos requests.
-- `@Version Long` existe apenas na entidade JPA. Hibernate inicializa a versão
-  e verificará conflitos em futuras atualizações. Ainda não há endpoint de alteração.
-- Cada gravação é transacional pelo Spring Data (`saveAndFlush`).
-  As constraints únicas resolvem a corrida entre cadastros concorrentes.
-  A FK protege a referência ao modelo no banco.
-- Não há idempotency key. Repetir um cadastro já existente produz HTTP 409.
-- Consulta paginada: página inicial 0, tamanho padrão 20, máximo 100.
-  Ordenação por UUID para resultado determinístico, não por data de cadastro.
-- Sem autenticação, mensageria ou integração com serviço de vendas nesta etapa.
-
-### Hipóteses técnicas adotadas
-
-Estas escolhas podem ser revisadas conforme o negócio evoluir:
-
-- Todos os campos dos requests são obrigatórios; não são cadastrados veículos sem placa.
-- Marca/modelo: até 100 caracteres; cor: até 50. Espaços nas extremidades são removidos.
-- Unicidade de marca/modelo/ano é sensível a maiúsculas e minúsculas:
-  `Toyota` e `TOYOTA` são valores diferentes. Placas são sempre normalizadas.
-- Ano de 1 a 9999, sem impor limite ligado ao ano atual ou diferenciar ano de fabricação.
-- Preço tem duas casas decimais; moeda não foi definida e não há conversão monetária.
-- Um modelo pode ter várias unidades, cada uma com placa distinta.
-- O schema aceita somente `AVAILABLE`. Novos estados exigirão regra de domínio e
-  nova migration para atualizar a constraint.
-- Sem alterações/exclusões de modelos, o cadastro da unidade precisa de uma única
-  gravação. Não há motivo atual para um gateway transacional adicional.
-- Logs padrão do Spring Boot; requisitos de volume, SLO, métricas e rastreamento
-  distribuído ainda não foram definidos.
+- Edição e comandos de estoque bloqueiam a mesma linha com lock pessimista. A entidade JPA mantém o `@Version`.
+- Apenas unidades `AVAILABLE` aceitam edição. Ao mudar marca, modelo e ano, o serviço localiza ou cria a combinação pela chave única e altera o `modelId` da unidade.
+- Consultas paginadas começam na página 0, com tamanho padrão 20 e máximo 100. Listas com filtro de status ordenam por `price ASC, id ASC`. A consulta sem status mantém ordem por ID. Os modelos da página são carregados em lote.
+- A reserva congela o preço e vincula a unidade ao `sagaId` e ao `orderId`. A confirmação e a liberação conferem o vínculo. Uma compensação antecipada impede a reserva tardia. A liberação de `SOLD` requer autorização de compensação no comando.
+- Inbox, alteração de estoque e resposta pendente são gravadas no mesmo commit. O consumidor exclui a mensagem do SQS após o commit. O publicador reusa o envelope e o `messageId` persistidos em caso de retry.
 
 ## Comandos Make
 
@@ -123,7 +104,7 @@ e `DB_PASSWORD` no terminal antes de executar o comando.
 ## Compilar e testar sem Docker
 
 Convenção para testes novos e existentes: separar os métodos em `//arrange`
-(preparação), `//act` (execução) e `// assert` (resultados esperados).
+(preparação), `//act` (execução) e `//assert` (resultados esperados).
 Adicionar `//verify` quando houver verificação de interações com mocks.
 Nos testes de exceção, capturar o erro em `act` e conferir seu tipo em `assert`.
 Nos testes HTTP, executar a requisição em `act` e validar a resposta em `assert`.
@@ -208,28 +189,35 @@ validando o schema sem criá-lo ou alterá-lo.
 | GET | /api/v1/vehicle-models?page=0&size=20 | Lista modelos |
 | POST | /api/v1/vehicle-units | Cadastra unidade (201 + Location) |
 | GET | /api/v1/vehicle-units/{id} | Consulta unidade |
-| GET | /api/v1/vehicle-units?page=0&size=20 | Lista unidades |
+| PATCH | /api/v1/vehicle-units/{id} | Edita cor, preço ou modelo de uma unidade disponível |
+| GET | /api/v1/vehicle-units?status=AVAILABLE | Lista disponíveis por preço crescente |
+| GET | /api/v1/vehicle-units?status=SOLD | Lista vendidas por preço crescente |
 
-A listagem de unidades aceita filtros opcionais `modelId` e `licensePlate`,
-combinados por AND. A placa do filtro também é normalizada.
+Os filtros opcionais `status`, `modelId` e `licensePlate` são cumulativos. A resposta inclui marca, modelo, ano, cor, preço, placa e status. No PATCH, envie pelo menos um campo. Para reatribuir o modelo, envie `brand`, `model` e `year` juntos.
 
-Exemplo PowerShell:
+Envie o JWT de acesso no cabeçalho `Authorization: Bearer <token>`. Cadastro e edição exigem `ADMIN`. Consultas exigem `ADMIN` ou `CUSTOMER`.
 
 ```powershell
-$model = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/vehicle-models" -ContentType "application/json" -Body '{"brand":"Toyota","model":"Corolla","year":2025}'
-
-$body = @{
-    modelId = $model.id
-    licensePlate = "ABC-1234"
-    color = "Prata"
-    price = 125000.00
-} | ConvertTo-Json
-
-$unit = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/vehicle-units" -ContentType "application/json" -Body $body
-
-Invoke-RestMethod "http://localhost:8080/api/v1/vehicle-units/$($unit.id)"
-Invoke-RestMethod "http://localhost:8080/api/v1/vehicle-units?licensePlate=ABC1234"
+$inventoryHeaders = @{ Authorization = "Bearer $env:INVENTORY_ACCESS_TOKEN" }
+Invoke-RestMethod "http://localhost:8080/api/v1/vehicle-units?status=AVAILABLE" -Headers $inventoryHeaders
 ```
+
+No perfil `local`, os componentes SQS ficam desativados. Para chamadas autenticadas locais, configure `INVENTORY_LOCAL_JWT_SECRET` com pelo menos 32 bytes UTF-8 e assine um JWT HS256 com essa chave. O token local usa `iss=urn:ourcar:inventory:local`, `client_id=inventory-local`, `token_use=access`, `sub` preenchido, `exp` válido e a lista `cognito:groups`. Sem segredo configurado, a aplicação usa uma chave efêmera.
+
+## Produção AWS
+
+| Variável | Valor |
+| --- | --- |
+| `SPRING_PROFILES_ACTIVE` | `prod` |
+| `AWS_REGION` | Região do Cognito e das filas |
+| `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID` | IDs do User Pool e do App Client |
+| `DB_HOST`, `DB_PASSWORD` | DNS do RDS e senha do usuário do Inventory |
+| `DB_SSL_ROOT_CERT` | Caminho do bundle CA do RDS montado no contêiner |
+| `DB_PORT`, `DB_USERNAME` | Padrões `5432` e `inventory_user` |
+| `INVENTORY_COMMAND_QUEUE_URL` | URL de `vehicle-inventory-command-queue` |
+| `ORCHESTRATOR_COMMAND_QUEUE_URL` | URL de `orchestrator-command-queue` |
+
+O perfil `prod` conecta ao banco `ourcar_shop_inventory_db` com `sslmode=verify-full`. A ServiceAccount do EKS usa a role IRSA do Inventory para consumo e publicação no SQS. O SDK usa as credenciais temporárias do pod.
 
 Listagens retornam `items`, `page`, `size`, `totalElements` e `totalPages`.
 Erros usam `ProblemDetail`: 400 para entrada inválida, 404 para recurso ausente
@@ -242,14 +230,14 @@ Os DDLs ficam em SQL formatado do Liquibase; o YAML apenas declara a ordem dos i
 A sequência de seis dígitos é uma convenção deste projeto, não uma exigência do Liquibase.
 
 Cada arquivo contém `--liquibase formatted sql`, um changeset como
-`--changeset vehicle-inventory:000001` e rollback explícito.
+`--changeset vehicle-inventory:000001`. Os changesets iniciais incluem rollback explícito.
 A identidade de um changeset usa ID, autor e caminho do arquivo.
 
-Para evoluir, adicione `000003_descricao.sql` e um include no master.
+Para evoluir, adicione um novo SQL numerado e um include no master.
 Não renomeie nem edite migrations já aplicadas; crie novas.
 Os rollbacks iniciais removem tabelas e dados e não são executados automaticamente.
 
-## Testes de integração — segunda etapa
+## Testes de integração
 
 Com Docker disponível:
 
@@ -257,11 +245,4 @@ Com Docker disponível:
 mvn -B -ntp -Pintegration verify
 ```
 
-O Testcontainers cria um PostgreSQL 17 isolado e descartável, sem usar o banco do
-Compose. O perfil valida migrations, constraints, cadastro/consulta completos,
-duplicidade de placa normalizada e modelo, paginação, optimistic locking e Swagger UI.
-Sem Docker, esse perfil falha explicitamente; não pula os testes silenciosamente.
-
-Na entrega inicial, os testes com PostgreSQL/Docker não foram executados, conforme
-a decisão de deixá-los para a segunda etapa. Portanto, a validação de startup com
-banco real e de optimistic locking em PostgreSQL permanece pendente.
+O Testcontainers cria um PostgreSQL 17 isolado. O perfil valida migrations, constraints, paginação por preço, reatribuição concorrente de modelo, reserva concorrente, compensação fora de ordem e reentrega idempotente dos comandos.

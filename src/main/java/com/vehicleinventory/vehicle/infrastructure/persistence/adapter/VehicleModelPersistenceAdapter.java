@@ -25,6 +25,16 @@ public class VehicleModelPersistenceAdapter implements VehicleModelGateway {
     }
 
     @Override
+    public VehicleModel findOrCreate(VehicleModel model) {
+        if (repository.insertIfAbsent(model.id(), model.brand(), model.model(), model.year()) == 1) {
+            return model;
+        }
+        // READ COMMITTED gives this SELECT a fresh snapshot after waiting on the unique key.
+        return repository.findByBrandAndModelAndYear(model.brand(), model.model(), model.year())
+                .map(VehiclePersistenceMapper::toDomain).orElseThrow();
+    }
+
+    @Override
     public Optional<VehicleModel> findById(UUID id) {
         return repository.findById(id).map(VehiclePersistenceMapper::toDomain);
     }

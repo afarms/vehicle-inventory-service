@@ -1,5 +1,6 @@
 package com.vehicleinventory.vehicle.infrastructure.configuration;
 
+import com.vehicleinventory.vehicle.core.gateway.InventorySagaGateway;
 import com.vehicleinventory.vehicle.core.gateway.VehicleModelGateway;
 import com.vehicleinventory.vehicle.core.gateway.VehicleUnitGateway;
 import com.vehicleinventory.vehicle.core.usecase.*;
@@ -8,6 +9,7 @@ import com.vehicleinventory.vehicle.interfaceadapter.controller.VehicleControlle
 import com.vehicleinventory.vehicle.presenter.VehiclePresenter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Configuration
 public class VehicleConfiguration {
@@ -32,6 +34,18 @@ public class VehicleConfiguration {
     }
 
     @Bean
+    EditVehicleUnitInputPort editVehicleUnit(VehicleModelGateway models, VehicleUnitGateway units,
+                                            TransactionTemplate transactions) {
+        var edit = new EditVehicleUnit(models, units);
+        return command -> transactions.execute(status -> edit.execute(command));
+    }
+
+    @Bean
+    ProcessInventoryCommandInputPort processInventoryCommand(VehicleUnitGateway units, InventorySagaGateway sagas) {
+        return new ProcessInventoryCommand(units, sagas);
+    }
+
+    @Bean
     VehiclePresenter vehiclePresenter() {
         return new VehiclePresenter();
     }
@@ -39,7 +53,7 @@ public class VehicleConfiguration {
     @Bean
     VehicleController vehicleController(RegisterVehicleModelInputPort registerModel, RegisterVehicleUnitInputPort registerUnit,
                                         ConsultVehicleModelsInputPort models, ConsultVehicleUnitsInputPort units,
-                                        VehiclePresenter presenter) {
-        return new VehicleController(registerModel, registerUnit, models, units, presenter);
+                                        EditVehicleUnitInputPort edit, VehiclePresenter presenter) {
+        return new VehicleController(registerModel, registerUnit, models, units, edit, presenter);
     }
 }

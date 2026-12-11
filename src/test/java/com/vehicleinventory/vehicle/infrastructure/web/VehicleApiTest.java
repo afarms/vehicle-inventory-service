@@ -28,7 +28,7 @@ class VehicleApiTest {
         //arrange
         var controller = new VehicleController(new RegisterVehicleModel(models),
                 new RegisterVehicleUnit(models, units), new ConsultVehicleModels(models),
-                new ConsultVehicleUnits(units), new VehiclePresenter());
+                new ConsultVehicleUnits(units), new EditVehicleUnit(models, units), new VehiclePresenter());
         api = MockMvcBuilders.standaloneSetup(new VehicleModelRestController(controller),
                         new VehicleUnitRestController(controller))
                 .setControllerAdvice(new ApiExceptionHandler()).build();
@@ -46,7 +46,7 @@ class VehicleApiTest {
         //act
         var result = api.perform(request);
 
-        // assert
+        //assert
         result.andExpect(status().isCreated())
                 .andExpect(header().exists("Location"))
                 .andExpect(jsonPath("$.id").exists())
@@ -61,7 +61,7 @@ class VehicleApiTest {
         //act
         var result = api.perform(request);
 
-        // assert
+        //assert
         result.andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.price").exists());
 
@@ -77,7 +77,7 @@ class VehicleApiTest {
         //act
         var result = api.perform(request);
 
-        // assert
+        //assert
         result.andExpect(status().isBadRequest());
     }
 
@@ -89,7 +89,7 @@ class VehicleApiTest {
         //act
         var result = api.perform(request);
 
-        // assert
+        //assert
         result.andExpect(status().isBadRequest());
     }
 
@@ -103,7 +103,7 @@ class VehicleApiTest {
         //act
         var result = api.perform(request);
 
-        // assert
+        //assert
         result.andExpect(status().isNotFound());
     }
 
@@ -119,7 +119,7 @@ class VehicleApiTest {
         //act
         var result = api.perform(request);
 
-        // assert
+        //assert
         result.andExpect(status().isConflict())
                 .andExpect(content().string(org.hamcrest.Matchers.not(
                         org.hamcrest.Matchers.containsString("internal SQL secret"))));
@@ -139,7 +139,7 @@ class VehicleApiTest {
         //act
         var result = api.perform(request);
 
-        // assert
+        //assert
         result.andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("AVAILABLE"))
                 .andExpect(jsonPath("$.version").value(0))
@@ -164,7 +164,7 @@ class VehicleApiTest {
         var plateResult = api.perform(invalidPlate);
         var priceResult = api.perform(invalidPrice);
 
-        // assert
+        //assert
         plateResult.andExpect(status().isBadRequest());
         priceResult.andExpect(status().isBadRequest());
 

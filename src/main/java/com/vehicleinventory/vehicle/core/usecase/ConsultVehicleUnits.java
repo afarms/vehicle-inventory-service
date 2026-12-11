@@ -2,7 +2,9 @@ package com.vehicleinventory.vehicle.core.usecase;
 
 import com.vehicleinventory.vehicle.core.usecase.inputport.ConsultVehicleUnitsInputPort;
 
+import com.vehicleinventory.vehicle.core.entity.CatalogUnit;
 import com.vehicleinventory.vehicle.core.entity.VehicleUnit;
+import com.vehicleinventory.vehicle.core.enums.VehicleStatus;
 import com.vehicleinventory.vehicle.core.exception.ResourceNotFoundException;
 import com.vehicleinventory.vehicle.core.gateway.*;
 import com.vehicleinventory.vehicle.core.valueobject.LicensePlate;
@@ -21,8 +23,8 @@ public final class ConsultVehicleUnits implements ConsultVehicleUnitsInputPort {
     }
 
     @Override
-    public PageResult<VehicleUnit> list(int page, int size, UUID modelId, String plate) {
+    public PageResult<CatalogUnit> list(int page, int size, UUID modelId, String plate, VehicleStatus status) {
         return gateway.findAll(new PageQuery(page, size), modelId,
-                plate == null ? null : new LicensePlate(plate));
+                plate == null ? null : new LicensePlate(plate), status);
     }
 }

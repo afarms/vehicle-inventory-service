@@ -1,6 +1,8 @@
 package com.vehicleinventory.vehicle.infrastructure.web;
 
 import com.vehicleinventory.vehicle.core.exception.ResourceNotFoundException;
+import com.vehicleinventory.vehicle.core.exception.VehicleStateConflict;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.*;
@@ -22,6 +24,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
     }
 
+    @ExceptionHandler(VehicleStateConflict.class)
+    ProblemDetail invalidState() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "A unidade precisa estar disponível para edição.");
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     ProblemDetail conflict(DataIntegrityViolationException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
@@ -31,6 +38,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(OptimisticLockingFailureException.class)
     ProblemDetail staleVersion(OptimisticLockingFailureException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "O registro foi alterado por outra operação.");
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleTypeMismatch(TypeMismatchException exception, HttpHeaders headers,
+                                                        HttpStatusCode status, WebRequest request) {
+        var problem = ProblemDetail.forStatusAndDetail(status, "Parâmetro da requisição inválido.");
+        return handleExceptionInternal(exception, problem, headers, status, request);
     }
 
     @Override
